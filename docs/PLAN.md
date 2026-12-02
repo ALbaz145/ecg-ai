@@ -128,7 +128,9 @@ no está desglosado.**
 
 Pendientes de la hoja de ruta (sin issue aún): modelos no lineales
 (RandomForest/XGBoost/1D-CNN), multi-lead + PTB-XL, entrada WFDB/DICOM en
-la API, evaluación adicional (ruido, calibración de confianza).
+la API, evaluación adicional (ruido, calibración de confianza) y
+documentar cada nueva versión del modelo (métricas, dataset, limitaciones
+y bump de `model_version`).
 
 ## Dependencias
 
@@ -263,8 +265,10 @@ T01 (infra) ──► T02 (db) ──► T03 (backend) ──► T04 (frontend)
   de UI coherente con modelo real (D4) + test. Vocabularios idénticos en
   5 puntos documentales; 364 tests backend + **74** frontend.
   **Issue #70 cerrado.**
-- **2026-12-01**: **Limpieza + releases + T16 creada** — repo con solo
-  `main` (7 ramas remotas integradas borradas); releases publicados:
+- **2026-12-01**: **Limpieza + releases + T16 creada** — limpieza total de
+  ramas remotas: 25 → solo `main` (24 ramas integradas o de PRs cerrados
+  eliminadas, incluidas 7 en esta sesión y el resto vía `fetch --prune`
+  tras confirmar que sus PRs ya estaban mergeados/cerrados); releases publicados:
   **`fase2-v2.0.0`** (Latest) y **`mvp-v1.0.0`**. Nueva tarea **T16**
   (despliegue en producción, @devops): issue **#77** + rama
   `feature/deploy-produccion` creada, **sin iniciar** — el trabajo
