@@ -119,8 +119,8 @@ Criterios por subtarea:
 ## Fase 3 — Operación y evolución
 
 Tareas derivadas de la hoja de ruta (`docs/MODEL.md` §14) y de la demo al
-cliente (2026-12-01). **Solo T16 tiene rama e issue creados; el resto aún
-no está desglosado.**
+cliente (2026-12-01). T16 y T17 tienen rama e issues creados; el resto de
+la hoja de ruta aún no está desglosado.
 
 | ID  | Tarea                                                    | Responsable | Estado                                                              | Issue |
 | --- | -------------------------------------------------------- | ----------- | ------------------------------------------------------------------- | ----- |
@@ -298,6 +298,6 @@ T01 (infra) ──► T02 (db) ──► T03 (backend) ──► T04 (frontend)
   **T17 — analizador de imagen de ECG, solo Opción A** (digitalizar la
   imagen con OpenCV y reusar el pipeline existente; el clasificador CNN
   directo se descarta por decisión del cliente): padre **#79** con AC
-  globales y sub-issues **T17a #80**, **T17b #81**, **T17d #82**,
-  **T17c #83** (orden T17a → T17b → T17c → T17d). Rama
+  globales y sub-issues **T17a #80**, **T17b #81**, **T17c #83**,
+  **T17d #82** (orden de trabajo T17a → T17b → T17c → T17d). Rama
   `feature/analizador-imagen`.
