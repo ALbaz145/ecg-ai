@@ -119,12 +119,31 @@ Criterios por subtarea:
 ## Fase 3 — Operación y evolución
 
 Tareas derivadas de la hoja de ruta (`docs/MODEL.md` §14) y de la demo al
-cliente (2026-12-01). **Solo T16 tiene rama e issue creados; el resto aún
-no está desglosado.**
+cliente (2026-12-01). T16 y T17 tienen rama e issues creados; el resto de
+la hoja de ruta aún no está desglosado.
 
 | ID  | Tarea                                                    | Responsable | Estado                                                              | Issue |
 | --- | -------------------------------------------------------- | ----------- | ------------------------------------------------------------------- | ----- |
 | T16 | Despliegue en producción (CD, HTTPS, secretos, backups)  | @devops     | Pendiente ⏳ (rama `feature/deploy-produccion` creada, sin iniciar) | [#77](https://github.com/ALbaz145/ecg-ai/issues/77) |
+| T17 | Analizador de imagen de ECG (digitalizar y reusar el pipeline) | @backend/@frontend/@qa | Pendiente ⏳ (desglosada T17a-d; Opción A — CNN descartada) | [#79](https://github.com/ALbaz145/ecg-ai/issues/79) |
+
+### Desglose T17 — Analizador de imagen (padre #79)
+
+Flujo: **imagen (jpg/png) → digitalizador OpenCV (cuadrícula + traza) →
+señal → pipeline existente → respuesta AAMI + confianza**. Decisión del
+cliente (2026-12-06): **solo Opción A**; el clasificador CNN directo
+(Opción B) queda descartado.
+
+| ID   | Subtarea                                                    | Responsable | Estado | Issue |
+| ---- | ----------------------------------------------------------- | ----------- | ------ | ----- |
+| T17a | Digitalizador imagen→señal (OpenCV) con métrica de fidelidad | @backend    | Pendiente ⏳ | [#80](https://github.com/ALbaz145/ecg-ai/issues/80) |
+| T17b | `POST /ecg/analyze/image` (multipart)                        | @backend    | Pendiente ⏳ | [#81](https://github.com/ALbaz145/ecg-ai/issues/81) |
+| T17c | UI: subir imagen + traza digitalizada visible               | @frontend   | Pendiente ⏳ | [#83](https://github.com/ALbaz145/ecg-ai/issues/83) |
+| T17d | Validación QA de T17a-c (cierra #79)                         | @qa         | Pendiente ⏳ | [#82](https://github.com/ALbaz145/ecg-ai/issues/82) |
+
+Orden: T17a → T17b → T17c → T17d. AC globales y fuera de alcance en #79
+(single-lead; aviso educativo obligatorio; traza digitalizada visible al
+usuario; datos de prueba solo sintéticos MIT-BIH).
 
 Pendientes de la hoja de ruta (sin issue aún): modelos no lineales
 (RandomForest/XGBoost/1D-CNN), multi-lead + PTB-XL, entrada WFDB/DICOM en
@@ -274,3 +293,11 @@ T01 (infra) ──► T02 (db) ──► T03 (backend) ──► T04 (frontend)
   `feature/deploy-produccion` creada, **sin iniciar** — el trabajo
   empieza después. Hoja de ruta Fase 3 (MODEL.md §14) sigue sin
   desglosar en issues.
+- **2026-12-06**: **PR #78 mergeado (T16 en PLAN) + T17 creada** — entrada
+  T16 en `main` tras QA APROBADO (fixes D-1/D-2/D-1'). Nueva tarea
+  **T17 — analizador de imagen de ECG, solo Opción A** (digitalizar la
+  imagen con OpenCV y reusar el pipeline existente; el clasificador CNN
+  directo se descarta por decisión del cliente): padre **#79** con AC
+  globales y sub-issues **T17a #80**, **T17b #81**, **T17c #83**,
+  **T17d #82** (orden de trabajo T17a → T17b → T17c → T17d). Rama
+  `feature/analizador-imagen`.
