@@ -266,9 +266,9 @@ T01 (infra) ──► T02 (db) ──► T03 (backend) ──► T04 (frontend)
   5 puntos documentales; 364 tests backend + **74** frontend.
   **Issue #70 cerrado.**
 - **2026-12-01**: **Limpieza + releases + T16 creada** — limpieza total de
-  ramas remotas: 25 → solo `main` (24 ramas integradas o de PRs cerrados
-  eliminadas, incluidas 7 en esta sesión y el resto vía `fetch --prune`
-  tras confirmar que sus PRs ya estaban mergeados/cerrados); releases publicados:
+  ramas remotas: 25 → solo `main` (25 eliminadas: 7 en esta sesión y 18
+  vía `fetch --prune` tras confirmar que sus PRs ya estaban
+  mergeados/cerrados); releases publicados:
   **`fase2-v2.0.0`** (Latest) y **`mvp-v1.0.0`**. Nueva tarea **T16**
   (despliegue en producción, @devops): issue **#77** + rama
   `feature/deploy-produccion` creada, **sin iniciar** — el trabajo
