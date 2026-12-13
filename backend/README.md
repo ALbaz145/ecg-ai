@@ -32,7 +32,8 @@ backend/
     ├── repository.py    # persistencia (protocolo + SQLAlchemy)
     ├── signal.py        # filtrado, normalización, picos R, features
     ├── ecg_image.py     # digitalizador imagen→señal (T17a; cuadrícula,
-    │                    #   traza y métrica de fidelidad; sin endpoint aún)
+    │                    #   traza y métrica de fidelidad; alimenta el
+    │                    #   endpoint POST /ecg/analyze/image de T17b)
     ├── model.py         # modelo HEURÍSTICO (fallback; heuristic-mvp-0.1.0)
     ├── model_loader.py  # carga del artefacto real (MODEL_PATH, caché
     │                    #   por proceso, fallback con warning)
@@ -50,7 +51,7 @@ backend/
     └── routers/
         ├── health.py    # GET /health
         └── ecg.py       # POST /ecg/analyze, /ecg/analyze/file,
-                         # GET /ecg/{id}
+                         # /ecg/analyze/image, GET /ecg/{id}
 ```
 
 ## Ejecutar
@@ -291,6 +292,44 @@ curl -X POST http://localhost:8000/ecg/analyze/file \
   -F "file=@senal.csv" -F "sample_rate_hz=500" -F "units=mV"
 ```
 
+### `POST /ecg/analyze/image` (multipart, imagen)
+
+Digitaliza una **foto o escaneo** de una tira ECG single-lead
+(papel estándar 25 mm/s, 10 mm/mV con la cuadrícula fina
+visible) y reutiliza el **mismo pipeline** que JSON/CSV:
+`decode` → `app/ecg_image.digitize_image` → `AnalyzeRequest`
+(misma validación Pydantic) → `run_analysis` → persistencia.
+
+Campos de formulario:
+
+| Campo | Tipo | Requerido | Validación / comportamiento |
+| --- | --- | --- | --- |
+| `file` | archivo | sí | `image/png`, `image/jpeg` o `image/webp` con extensión coherente (`.png`, `.jpg`, `.jpeg`, `.webp`); **≤ 25 MB** |
+| `sample_rate_hz` | `int` | no | 1–5000 Hz. **Por defecto se infiere de la cuadrícula** del papel: `px_per_mm × 25 Hz` (10 px/mm → 250 Hz); si se envía, la señal digitalizada se **resamplea** a ese `fs` antes del pipeline |
+| `units` | `"mV"` | no | **Fijo en `mV`** (único valor admitido): el digitalizador calibra 10 mm/mV, así que la señal siempre sale en mV; cualquier otro valor (p. ej. `uV`) → 422 |
+
+```bash
+curl -X POST http://localhost:8000/ecg/analyze/image \
+  -F "file=@tira.jpg" -F "sample_rate_hz=250"
+```
+
+Respuesta `200`: **idéntica** a `POST /ecg/analyze` (mismo
+contrato, mismo vocabulario AAMI, `model_version` real si hay
+artefacto y heurístico si no). El registro se persiste con
+`filename` = **nombre del archivo subido**.
+
+Errores (nunca 500; todos con `detail` en español):
+
+| Código | Causa | `detail` |
+| --- | --- | --- |
+| `413` | archivo mayor que 25 MB | `El archivo supera 25000000 bytes (25 MB).` |
+| `422` | content-type o extensión no admitidos | lista los formatos aceptados |
+| `422` | imagen corrupta / no decodificable | motivo `imagen_ilegible` |
+| `422` | sin cuadrícula estándar calibrable | motivo `sin_cuadrícula` |
+| `422` | traza múltiple o no utilizable (p. ej. **JPEG de baja calidad**) | motivo + aviso honesto de **calidad de imagen insuficiente** (defecto D-1: sin inventar diagnósticos) |
+| `422` | señal digitalizada con < 100 muestras | mensaje con `MIN_SIGNAL_SAMPLES` (defecto D-3) |
+| `422` | `sample_rate_hz` fuera de rango, `units` ≠ `mV` o sin `file` | validación FastAPI/Pydantic |
+
 ### `GET /ecg/{id}`
 
 `{id}` puede ser el **id del análisis** o el
@@ -305,8 +344,8 @@ más reciente de ese registro).
 `app/ecg_image.py` convierte una **foto o escaneo** de una tira
 single-lead en papel ECG estándar (25 mm/s, 10 mm/mV) en una
 señal numérica, para reutilizar después el mismo pipeline que
-JSON/CSV. **No tiene endpoint todavía** (T17b añadirá
-`POST /ecg/analyze/image`); hoy es un módulo puro con tests:
+JSON/CSV. Se usa desde **`POST /ecg/analyze/image`** (T17b, ver
+el contrato más arriba); también es un módulo puro con tests:
 
 ```python
 from app.ecg_image import digitize_image, fidelity_correlation
@@ -327,7 +366,8 @@ r = fidelity_correlation(senal_original, out.signal)  # ≥ 0,90 limpio
   cubre cuantización a píxel, ruido y sombra leve).
 - **Errores de dominio**: `ImageDigitizationError` con motivos
   `imagen_ilegible`, `sin_cuadrícula`, `traza_multiple` y
-  `traza_invalida` (T17b los traducirá a HTTP 422).
+  `traza_invalida` (T17b los traduce a HTTP 422 con el `motivo`
+  en el `detail`; ver `POST /ecg/analyze/image`).
 - **Límites**: una sola traza por imagen; requiere la cuadrícula
   fina visible y el papel ocupando casi toda la imagen; sin
   etiquetas del papel el 0 mV se referencia a la mediana de la
