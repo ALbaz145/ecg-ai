@@ -31,6 +31,8 @@ backend/
     ├── schemas.py       # modelos Pydantic (contrato API)
     ├── repository.py    # persistencia (protocolo + SQLAlchemy)
     ├── signal.py        # filtrado, normalización, picos R, features
+    ├── ecg_image.py     # digitalizador imagen→señal (T17a; cuadrícula,
+    │                    #   traza y métrica de fidelidad; sin endpoint aún)
     ├── model.py         # modelo HEURÍSTICO (fallback; heuristic-mvp-0.1.0)
     ├── model_loader.py  # carga del artefacto real (MODEL_PATH, caché
     │                    #   por proceso, fallback con warning)
@@ -297,6 +299,46 @@ más reciente de ese registro).
 
 - `200`: mismo cuerpo que `POST /ecg/analyze`.
 - `404`: `{"detail": "Análisis no encontrado."}`.
+
+## Digitalizador de imagen (T17a, issue #80)
+
+`app/ecg_image.py` convierte una **foto o escaneo** de una tira
+single-lead en papel ECG estándar (25 mm/s, 10 mm/mV) en una
+señal numérica, para reutilizar después el mismo pipeline que
+JSON/CSV. **No tiene endpoint todavía** (T17b añadirá
+`POST /ecg/analyze/image`); hoy es un módulo puro con tests:
+
+```python
+from app.ecg_image import digitize_image, fidelity_correlation
+
+out = digitize_image(Path("tira.png"))          # o bytes
+out.signal            # list[float] en mV
+out.sample_rate_hz    # 250 si la cuadrícula es de 10 px/mm (inferido)
+r = fidelity_correlation(senal_original, out.signal)  # ≥ 0,90 limpio
+```
+
+- **Calibración**: la cuadrícula se detecta por autocorrelación de
+  los perfiles de tinta (1 mm → `px_per_mm`), y de ahí
+  `fs = px_per_mm × 25 Hz` (papel de 25 mm/s). `sample_rate_hz`
+  puede fijarse a mano (alternativa documentada en el docstring).
+- **Fidelidad**: `fidelity_correlation` (Pearson con alineación
+  limitada a ±2 %) — **umbral ≥ 0,90 en condiciones limpias**
+  (fijado en T17a; en la práctica se obtiene ≥ 0,97; el margen
+  cubre cuantización a píxel, ruido y sombra leve).
+- **Errores de dominio**: `ImageDigitizationError` con motivos
+  `imagen_ilegible`, `sin_cuadrícula`, `traza_multiple` y
+  `traza_invalida` (T17b los traducirá a HTTP 422).
+- **Límites**: una sola traza por imagen; requiere la cuadrícula
+  fina visible y el papel ocupando casi toda la imagen; sin
+  etiquetas del papel el 0 mV se referencia a la mediana de la
+  traza; traza ≥ 2 px de grosor. No analiza imágenes con
+  clasificador (Opción B descartada, #79).
+- **Dependencias nuevas** (fijadas en `requirements.txt`):
+  `opencv-python-headless==4.14.0.94` y `Pillow==12.3.0`
+  (~54 MB de rueda comprimida en la imagen Docker; ver PR de T17a).
+- **Tests**: `tests/backend/test_ecg_image.py` — imágenes
+  sintéticas renderizadas en `tmp_path` (sin red y sin `data/`),
+  con el render en `tests/backend/render.py`.
 
 ## Notas de implementación
 

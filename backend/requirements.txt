@@ -34,5 +34,16 @@ wfdb==4.3.1
 scikit-learn==1.8.0
 joblib==1.5.2
 
+# --- Digitalizador de imagen ECG (T17a, issue #80) ---
+# Versiones fijas (==) para reproducibilidad. opencv 4.14 publica rueda
+# abi3 (cp37-abi3) válida para CPython 3.11 (Docker), 3.12 (CI) y 3.14
+# (dev local), y pide numpy>=2 SIN cota superior: opencv 4.12 fijaba
+# numpy<2.3 y forzaba reconstruir numpy desde fuente en Python 3.14.
+# Pillow 12.3 publica ruedas para cp311/cp312/cp314 (manylinux_2_28+,
+# compatible con debian bookworm de python:3.11-slim). "headless" evita
+# libGL/X11 en la imagen Docker (~54 MB de rueda comprimida).
+opencv-python-headless==4.14.0.94
+Pillow==12.3.0
+
 # --- Pruebas (tests/backend/) ---
 pytest>=8.0
