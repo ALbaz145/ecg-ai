@@ -137,7 +137,7 @@ cliente (2026-12-06): **solo Opción A**; el clasificador CNN directo
 | ID   | Subtarea                                                    | Responsable | Estado | Issue |
 | ---- | ----------------------------------------------------------- | ----------- | ------ | ----- |
 | T17a | Digitalizador imagen→señal (OpenCV) con métrica de fidelidad | @backend    | Hecha ✅ (QA APROBADO 9/9 AC, PR #85, 386 tests; D-1 → T17b) | [#80](https://github.com/ALbaz145/ecg-ai/issues/80) |
-| T17b | `POST /ecg/analyze/image` (multipart)                        | @backend    | Pendiente ⏳ | [#81](https://github.com/ALbaz145/ecg-ai/issues/81) |
+| T17b | `POST /ecg/analyze/image` (multipart)                        | @backend    | Hecha ✅ (QA APROBADO 9/9 AC, PR #87, 409 tests; D-1/D-3 resueltos; D-8..D-11 → T17d) | [#81](https://github.com/ALbaz145/ecg-ai/issues/81) |
 | T17c | UI: subir imagen + traza digitalizada visible               | @frontend   | Pendiente ⏳ | [#83](https://github.com/ALbaz145/ecg-ai/issues/83) |
 | T17d | Validación QA de T17a-c (cierra #79)                         | @qa         | Pendiente ⏳ | [#82](https://github.com/ALbaz145/ecg-ai/issues/82) |
 
@@ -315,3 +315,21 @@ T01 (infra) ──► T02 (db) ──► T03 (backend) ──► T04 (frontend)
   engañosos → T17b #81), **D-2** (JPEG q70 fidelidad 0,759 en silencio →
   T17d #82), **D-3** (mínimo 100 muestras → confirmar en endpoint T17b),
   **D-4** (cosmético 54/60 MB → T17d). **Issue #80 cerrado.**
+- **2026-12-13**: **T17b cerrada — endpoint de imagen** — PR #87 (QA
+  APROBADO 9/9 AC con verificación independiente: 409 tests, ruff, CI,
+  matriz de 31 casos de error reproducida con **cero 500**):
+  `POST /ecg/analyze/image` multipart (png/jpeg/webp por content-type +
+  extensión, ≤25 MB → 413), `sample_rate_hz` Form opcional — por
+  defecto se **infiere de la cuadrícula** (px/mm × 25) — y `units` fijo
+  `mV`; `ImageDigitizationError` → 422 con `detail` en español;
+  **D-1 resuelto** (JPEG ≤45 → 422 honesto con doble causa "calidad
+  insuficiente o traza distinta", sin diagnósticos, red de seguridad
+  fallo → 422 nunca 500) y **D-3 resuelto** (<100 muestras → 422 vía
+  `MIN_SIGNAL_SAMPLES`, con test que lo aísla); E2E 200 → persistido →
+  `GET /ecg/{id}` con `filename` del subido; fallback con/sin artefacto
+  (`baseline-sklearn-0.2.0` / `heuristic-mvp-0.1.0` + warning) cubierto;
+  23 tests nuevos (`tests/backend/test_image_endpoint.py`); contrato en
+  OpenAPI + `backend/README.md`. Observaciones trasladadas a T17d #82:
+  **D-8** (magic bytes), **D-9** (`image/jpg` no oficial), **D-10**
+  (sin caplog del warning en ruta de imagen), **D-11** (body en memoria
+  antes del chequeo de 25 MB). **Issue #81 cerrado.**
