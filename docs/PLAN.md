@@ -136,7 +136,7 @@ cliente (2026-12-06): **solo Opción A**; el clasificador CNN directo
 
 | ID   | Subtarea                                                    | Responsable | Estado | Issue |
 | ---- | ----------------------------------------------------------- | ----------- | ------ | ----- |
-| T17a | Digitalizador imagen→señal (OpenCV) con métrica de fidelidad | @backend    | Pendiente ⏳ | [#80](https://github.com/ALbaz145/ecg-ai/issues/80) |
+| T17a | Digitalizador imagen→señal (OpenCV) con métrica de fidelidad | @backend    | Hecha ✅ (QA APROBADO 9/9 AC, PR #85, 386 tests; D-1 → T17b) | [#80](https://github.com/ALbaz145/ecg-ai/issues/80) |
 | T17b | `POST /ecg/analyze/image` (multipart)                        | @backend    | Pendiente ⏳ | [#81](https://github.com/ALbaz145/ecg-ai/issues/81) |
 | T17c | UI: subir imagen + traza digitalizada visible               | @frontend   | Pendiente ⏳ | [#83](https://github.com/ALbaz145/ecg-ai/issues/83) |
 | T17d | Validación QA de T17a-c (cierra #79)                         | @qa         | Pendiente ⏳ | [#82](https://github.com/ALbaz145/ecg-ai/issues/82) |
@@ -301,3 +301,17 @@ T01 (infra) ──► T02 (db) ──► T03 (backend) ──► T04 (frontend)
   globales y sub-issues **T17a #80**, **T17b #81**, **T17c #83**,
   **T17d #82** (orden de trabajo T17a → T17b → T17c → T17d). Rama
   `feature/analizador-imagen`.
+- **2026-12-13**: **T17a cerrada — digitalizador imagen→señal** — PR #85
+  (QA APROBADO 9/9 AC con verificación independiente: 386 tests, ruff
+  limpio, build Docker y tamaño 1.143 MiB reproducidos, barrido de
+  fidelidad sin casos <0,90): `backend/app/ecg_image.py` con
+  `digitize_image()` (calibración `fs = px_per_mm × 25` por cuadrícula
+  25 mm/s, alternativa explícita documentada), `fidelity_correlation`
+  (umbral 0,90 justificado; limpio ≥0,97) e
+  `ImageDigitizationError` con 4 motivos estables para T17b → 422;
+  22 tests sintéticos nuevos sin red ni `data/`; deps fijadas
+  (`opencv-python-headless==4.14.0.94`, `Pillow==12.3.0`, Docker +221
+  MiB documentado). Defectos trasladados: **D-1** (JPEG ≤45 con motivos
+  engañosos → T17b #81), **D-2** (JPEG q70 fidelidad 0,759 en silencio →
+  T17d #82), **D-3** (mínimo 100 muestras → confirmar en endpoint T17b),
+  **D-4** (cosmético 54/60 MB → T17d). **Issue #80 cerrado.**
