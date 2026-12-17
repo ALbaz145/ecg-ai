@@ -4,6 +4,8 @@
  * - URL base: import.meta.env.VITE_API_URL (por defecto http://localhost:8000).
  * - POST /ecg/analyze        JSON  {signal, sample_rate_hz, units?, filename?}
  * - POST /ecg/analyze/file   multipart (file, sample_rate_hz, units)
+ * - POST /ecg/analyze/image  multipart (file, sample_rate_hz?) → ImageAnalysisResponse
+ *                            (AnalysisResponse + signal + sample_rate_hz)
  * - GET  /ecg/{id}           análisis almacenado (404 si no existe)
  * - GET  /health             {status: "ok"}
  */
@@ -91,6 +93,26 @@ export async function analyzeFile(archivo, sampleRateHz, unidades) {
   form.append('sample_rate_hz', String(sampleRateHz));
   form.append('units', unidades);
   return request('/ecg/analyze/file', { method: 'POST', body: form });
+}
+
+/**
+ * POST /ecg/analyze/image — imagen de ECG (multipart, campo `file`).
+ *
+ * El backend acepta PNG, JPEG y WebP (≤25 MB) y devuelve la traza
+ * digitalizada en `signal` (mV) con su `sample_rate_hz`.
+ *
+ * `sampleRateHz` es OPCIONAL: si se omite (por defecto), el backend
+ * **infiere la frecuencia de muestreo de la cuadrícula** de la
+ * imagen; solo se envía `sample_rate_hz` cuando se proporciona
+ * explícitamente. No se envía `units`: el endpoint fija mV.
+ */
+export async function analyzeImage(archivo, sampleRateHz) {
+  const form = new FormData();
+  form.append('file', archivo);
+  if (sampleRateHz !== undefined && sampleRateHz !== null) {
+    form.append('sample_rate_hz', String(sampleRateHz));
+  }
+  return request('/ecg/analyze/image', { method: 'POST', body: form });
 }
 
 /** GET /ecg/{id} — recupera un análisis almacenado. */

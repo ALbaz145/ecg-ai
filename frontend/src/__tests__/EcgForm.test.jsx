@@ -33,6 +33,9 @@ describe('EcgForm', () => {
       screen.getByRole('radio', { name: 'Subir archivo CSV' }),
     ).toBeInTheDocument();
     expect(
+      screen.getByRole('radio', { name: 'Subir imagen ECG' }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('radio', { name: 'mV (milivoltios)' }),
     ).toBeInTheDocument();
     expect(
@@ -54,6 +57,10 @@ describe('EcgForm', () => {
     await user.tab();
     expect(
       screen.getByRole('radio', { name: 'Subir archivo CSV' }),
+    ).toHaveFocus();
+    await user.tab();
+    expect(
+      screen.getByRole('radio', { name: 'Subir imagen ECG' }),
     ).toHaveFocus();
     await user.tab();
     expect(

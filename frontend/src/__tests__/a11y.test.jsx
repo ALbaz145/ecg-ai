@@ -58,6 +58,31 @@ describe('Accesibilidad (axe, WCAG)', () => {
     expect(resultados.violations).toEqual([]);
   });
 
+  it('modo imagen (subida + vista previa): sin violaciones', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => respuestaJson(respuestaAnalisis())),
+    );
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+
+    await user.click(
+      screen.getByRole('radio', { name: 'Subir imagen ECG' }),
+    );
+    await user.upload(
+      screen.getByLabelText('Imagen de ECG'),
+      new File(['imagen-sintetica'], 'ecg.png', { type: 'image/png' }),
+    );
+    expect(
+      await screen.findByAltText(
+        'Vista previa de la imagen seleccionada: ecg.png',
+      ),
+    ).toBeInTheDocument();
+
+    const resultados = await axe.run(container);
+    expect(resultados.violations).toEqual([]);
+  });
+
   it('pantalla de error del API: sin violaciones', async () => {
     vi.stubGlobal(
       'fetch',

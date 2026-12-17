@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeFile,
+  analyzeImage,
   analyzeSignal,
   getAnalysis,
   ApiError,
 } from '../api/client.js';
 import {
   errorRed,
+  imagenSintetica,
   respuestaAnalisis,
+  respuestaImagen,
   respuestaJson,
 } from '../test/fixtures.js';
 
@@ -78,6 +81,38 @@ describe('api/client', () => {
     expect(formulario.get('file')).toBe(archivos);
     expect(formulario.get('sample_rate_hz')).toBe('500');
     expect(formulario.get('units')).toBe('mV');
+  });
+
+  it('analyzeImage envía multipart solo con file (fs lo infiere el backend)', async () => {
+    const archivo = imagenSintetica();
+    let formulario = null;
+    let url = null;
+    stubFetch(async (u, opciones) => {
+      url = u;
+      formulario = opciones.body;
+      return respuestaJson(respuestaImagen());
+    });
+    const resultado = await analyzeImage(archivo);
+    expect(url).toBe('http://localhost:8000/ecg/analyze/image');
+    expect(formulario).toBeInstanceOf(FormData);
+    expect(formulario.get('file')).toBe(archivo);
+    expect(formulario.has('sample_rate_hz')).toBe(false);
+    expect(formulario.has('units')).toBe(false);
+    // ImageAnalysisResponse: traza digitalizada + fs
+    expect(resultado.signal.length).toBeGreaterThan(0);
+    expect(resultado.sample_rate_hz).toBe(250);
+  });
+
+  it('analyzeImage incluye sample_rate_hz solo si se proporciona', async () => {
+    const formularios = [];
+    stubFetch(async (_url, opciones) => {
+      formularios.push(opciones.body);
+      return respuestaJson(respuestaImagen());
+    });
+    await analyzeImage(imagenSintetica('a.png'), 500);
+    await analyzeImage(imagenSintetica('b.png'), undefined);
+    expect(formularios[0].get('sample_rate_hz')).toBe('500');
+    expect(formularios[1].has('sample_rate_hz')).toBe(false);
   });
 
   it('getAnalysis usa GET /ecg/{id}', async () => {

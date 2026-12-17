@@ -35,6 +35,23 @@ export function respuestaJson(body, status = 200) {
   });
 }
 
+/**
+ * Respuesta típica de POST /ecg/analyze/image (ImageAnalysisResponse):
+ * AnalysisResponse + `signal` (mV) + `sample_rate_hz` (T17c-0).
+ */
+export function respuestaImagen({
+  signal = senalSintetica(300, { frecuencia: 250 }),
+  sample_rate_hz = 250,
+  ...resto
+} = {}) {
+  return { ...respuestaAnalisis(resto), signal, sample_rate_hz };
+}
+
+/** Imagen sintética válida para el input file (PNG, sin datos reales). */
+export function imagenSintetica(nombre = 'ecg.png', tipo = 'image/png') {
+  return new File(['imagen-sintetica-ecg'], nombre, { type: tipo });
+}
+
 /** Error de red (fetch lanza). */
 export function errorRed() {
   return new TypeError('Failed to fetch');

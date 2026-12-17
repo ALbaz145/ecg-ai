@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { analyzeFile, analyzeSignal, getAnalysis } from './api/client.js';
+import { analyzeFile, analyzeImage, analyzeSignal, getAnalysis } from './api/client.js';
 import Disclaimer from './components/Disclaimer.jsx';
 import EcgForm from './components/EcgForm.jsx';
 import SignalChart from './components/SignalChart.jsx';
@@ -25,29 +25,52 @@ export default function App() {
   const handleAnalizar = useCallback(async (datos) => {
     setCargando(true);
     setError('');
-    setMensaje('Analizando la señal…');
+    setMensaje(
+      datos.modo === 'imagen'
+        ? 'Digitalizando la imagen y analizando la señal…'
+        : 'Analizando la señal…',
+    );
     try {
-      const respuesta =
-        datos.modo === 'archivo'
-          ? await analyzeFile(
-              datos.archivo,
-              datos.sampleRateHz,
-              datos.unidades,
-            )
-          : await analyzeSignal({
+      let respuesta;
+      if (datos.modo === 'archivo') {
+        respuesta = await analyzeFile(
+          datos.archivo,
+          datos.sampleRateHz,
+          datos.unidades,
+        );
+      } else if (datos.modo === 'imagen') {
+        // El cliente NO tiene la señal: la digitaliza el backend y
+        // la devuelve en `signal` (mV) con su `sample_rate_hz`.
+        respuesta = await analyzeImage(datos.archivo);
+      } else {
+        respuesta = await analyzeSignal({
+          signal: datos.signal,
+          sampleRateHz: datos.sampleRateHz,
+          unidades: datos.unidades,
+          filename: datos.filename,
+        });
+      }
+      const entrada =
+        datos.modo === 'imagen'
+          ? {
+              ...respuesta,
+              // ImageAnalysisResponse: AnalysisResponse + signal +
+              // sample_rate_hz (snake_case de la API) → mapeados a
+              // las props que consume SignalChart.
+              signal: respuesta.signal ?? null,
+              sampleRateHz: respuesta.sample_rate_hz ?? null,
+              unidades: 'mV', // el endpoint fija mV
+              filename: datos.archivo?.name ?? datos.filename ?? null,
+              fechaISO: new Date().toISOString(),
+            }
+          : {
+              ...respuesta,
               signal: datos.signal,
               sampleRateHz: datos.sampleRateHz,
               unidades: datos.unidades,
-              filename: datos.filename,
-            });
-      const entrada = {
-        ...respuesta,
-        signal: datos.signal,
-        sampleRateHz: datos.sampleRateHz,
-        unidades: datos.unidades,
-        filename: datos.filename || null,
-        fechaISO: new Date().toISOString(),
-      };
+              filename: datos.filename || null,
+              fechaISO: new Date().toISOString(),
+            };
       setHistorial((prev) => [...prev, entrada]);
       setResultado(entrada);
       setMensaje(
@@ -70,6 +93,11 @@ export default function App() {
       setMensaje('Cargando el análisis solicitado…');
       try {
         const respuesta = await getAnalysis(id);
+        // GET /ecg/{id} NO devuelve `signal`: la traza solo está en
+        // la copia local del historial de esta sesión. Si no está
+        // (p. ej. un análisis de otra sesión), `local.signal` es
+        // null y SignalChart muestra su estado vacío — comportamiento
+        // intencionado, igual que para JSON/CSV.
         const local = historial.find((h) => h.id === id);
         setResultado({
           ...respuesta,

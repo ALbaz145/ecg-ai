@@ -211,6 +211,19 @@ input[aria-invalid='true'] {
   font-weight: 700;
 }
 
+/* Vista previa de la imagen de ECG seleccionada (modo imagen) */
+.vista-previa {
+  display: block;
+  margin-top: 0.5rem;
+  max-width: 34rem;
+  max-height: 18rem;
+  width: auto;
+  height: auto;
+  border: 2px solid #4b5563; /* gray-600: ≥ 3:1 sobre blanco */
+  border-radius: 6px;
+  background: #ffffff;
+}
+
 .resumen-errores {
   margin-bottom: 1rem;
   padding: 0.75rem 1rem;
