@@ -16,6 +16,7 @@ from app.schemas import (
     MIN_SIGNAL_SAMPLES,
     AnalysisResponse,
     AnalyzeRequest,
+    ImageAnalysisResponse,
 )
 from fastapi import (
     APIRouter,
@@ -174,7 +175,7 @@ async def analyze_ecg_file(
     return AnalysisResponse(**analyze_result(stored))
 
 
-@router.post("/ecg/analyze/image", response_model=AnalysisResponse)
+@router.post("/ecg/analyze/image", response_model=ImageAnalysisResponse)
 async def analyze_ecg_image(
     file: UploadFile = File(
         description=(
@@ -202,16 +203,34 @@ async def analyze_ecg_image(
         ),
     ),
     repository: EcgRepository = Depends(get_repository),
-) -> AnalysisResponse:
+) -> ImageAnalysisResponse:
     """Analiza una imagen de ECG (foto o escaneo) subida como multipart.
 
     Flujo: decodifica la imagen → la digitaliza con
     :func:`app.ecg_image.digitize_image` (papel estándar 25 mm/s,
     10 mm/mV, cuadrícula 1 mm) → construye un ``AnalyzeRequest`` y
     reutiliza el **mismo pipeline** que ``POST /ecg/analyze``
-    (filtrado → features → modelo → persistencia). La respuesta es
-    idéntica a la de JSON/CSV, incluido ``model_version`` (real si
-    hay artefacto, heurístico si no).
+    (filtrado → features → modelo → persistencia). Los campos de
+    resultado son los mismos que JSON/CSV, incluido
+    ``model_version`` (real si hay artefacto, heurístico si no).
+
+    **Contrato de respuesta** (T17c-0, issue #89): se responde con
+    :class:`~app.schemas.ImageAnalysisResponse`, que **extiende**
+    :class:`~app.schemas.AnalysisResponse` con dos campos propios:
+
+    - ``signal``: la **traza digitalizada en mV** — exactamente la
+      señal que entró en el pipeline (AC #6 de #79: el frontend la
+      muestra para que el usuario la confirme);
+    - ``sample_rate_hz``: la frecuencia efectiva de esa traza (la
+      inferida de la cuadrícula o la inyectada en el Form).
+
+    Se eligió un modelo **propio de este endpoint** —y no campos
+    opcionales en ``AnalysisResponse``— para **no alterar** el
+    contrato/OpenAPI de ``POST /ecg/analyze`` y
+    ``POST /ecg/analyze/file``. ``GET /ecg/{id}`` sigue
+    devolviendo ``AnalysisResponse`` sin traza: el MVP no persiste
+    las muestras en la DB, así que no puede incluirlas sin un
+    cambio de esquema fuera del alcance de #89.
 
     Campos de formulario:
 
@@ -315,7 +334,13 @@ async def analyze_ecg_image(
         filename=payload.filename,
         repository=repository,
     )
-    return AnalysisResponse(**analyze_result(stored))
+    # T17c-0: además del resultado, la traza digitalizada y su fs
+    # (lo que el modelo realmente analizó; en mV, unidades fijas).
+    return ImageAnalysisResponse(
+        **analyze_result(stored),
+        signal=payload.signal,
+        sample_rate_hz=payload.sample_rate_hz,
+    )
 
 
 @router.get("/ecg/{record_id}", response_model=AnalysisResponse)
@@ -329,6 +354,14 @@ def get_ecg(
     ``id`` de la respuesta) o el **id del registro ECG**
     (``ecg_record_id``; en ese caso devuelve el análisis
     más reciente de ese registro). 404 si no existe.
+
+    **Sin traza** (decisión T17c-0, #89): responde
+    ``AnalysisResponse`` (mismo contrato que JSON/CSV) **sin**
+    ``signal``/``sample_rate_hz``. El MVP no persiste las muestras
+    en la DB (``ecg_records`` guarda solo ``signal_metadata``), así
+    que exponerlas exigiría un cambio de esquema fuera del alcance
+    de #89; la traza digitalizada viaja en la respuesta de
+    ``POST /ecg/analyze/image``.
     """
     try:
         uid = uuid.UUID(record_id)

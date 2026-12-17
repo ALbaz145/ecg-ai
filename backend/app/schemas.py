@@ -83,7 +83,8 @@ class ZonaAnomala(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    """Respuesta de ``POST /ecg/analyze`` y ``GET /ecg/{id}``."""
+    """Respuesta de ``POST /ecg/analyze``, ``POST /ecg/analyze/file``
+    y ``GET /ecg/{id}``."""
 
     id: str
     ecg_record_id: str
@@ -91,6 +92,47 @@ class AnalysisResponse(BaseModel):
     confianza: float = Field(ge=0.0, le=1.0)
     zonas_anomalas: list[ZonaAnomala]
     model_version: str
+
+
+class ImageAnalysisResponse(AnalysisResponse):
+    """Respuesta de ``POST /ecg/analyze/image`` (T17c-0, issue #89).
+
+    Añade a :class:`AnalysisResponse` la **traza digitalizada** tal
+    y como la analizó el pipeline (mV) y su ``sample_rate_hz`` —
+    AC #6 de #79: el frontend debe poder mostrar la traza para que
+    el usuario la confirme antes de confiar en el resultado. En los
+    modos JSON/CSV el cliente ya tiene la señal que envió; en modo
+    imagen **solo el backend** conoce la traza recuperada.
+
+    **Decisión de contrato** (T17c-0): modelo **propio del endpoint
+    de imagen** en lugar de campos opcionales compartidos en
+    ``AnalysisResponse``, para no alterar el contrato ni el OpenAPI
+    de ``POST /ecg/analyze`` y ``POST /ecg/analyze/file`` (sus
+    tests existentes quedan intactos). ``GET /ecg/{id}`` mantiene
+    ``AnalysisResponse`` **sin traza**: el MVP no persiste las
+    muestras en la DB (``ecg_records`` guarda solo
+    ``signal_metadata``, ver ``db/models.py``), así que no puede
+    devolverlas sin un cambio de esquema fuera del alcance de #89.
+    """
+
+    signal: list[float] = Field(
+        min_length=MIN_SIGNAL_SAMPLES,
+        max_length=MAX_SIGNAL_SAMPLES,
+        description=(
+            "Traza digitalizada en mV, exactamente la señal que "
+            "recibió el pipeline (single-lead)."
+        ),
+        examples=[[0.1, 0.2, 0.15]],
+    )
+    sample_rate_hz: int = Field(
+        ge=MIN_SAMPLE_RATE_HZ,
+        le=MAX_SAMPLE_RATE_HZ,
+        description=(
+            "Frecuencia de muestreo de la traza devuelta: la "
+            "inferida de la cuadrícula o la inyectada en el Form."
+        ),
+        examples=[250],
+    )
 
 
 class HealthResponse(BaseModel):
