@@ -138,7 +138,7 @@ cliente (2026-12-06): **solo Opción A**; el clasificador CNN directo
 | ---- | ----------------------------------------------------------- | ----------- | ------ | ----- |
 | T17a | Digitalizador imagen→señal (OpenCV) con métrica de fidelidad | @backend    | Hecha ✅ (QA APROBADO 9/9 AC, PR #85, 386 tests; D-1 → T17b) | [#80](https://github.com/ALbaz145/ecg-ai/issues/80) |
 | T17b | `POST /ecg/analyze/image` (multipart)                        | @backend    | Hecha ✅ (QA APROBADO 9/9 AC, PR #87, 409 tests; D-1/D-3 resueltos; D-8..D-11 → T17d) | [#81](https://github.com/ALbaz145/ecg-ai/issues/81) |
-| T17c | UI: subir imagen + traza digitalizada visible               | @frontend   | Pendiente ⏳ | [#83](https://github.com/ALbaz145/ecg-ai/issues/83) |
+| T17c | UI: subir imagen + traza digitalizada visible               | @frontend   | Hecha ✅ (QA APROBADO, PR #91, 91/91 frontend; fixes D-1..D-3 re-verificados) | [#83](https://github.com/ALbaz145/ecg-ai/issues/83) |
 | T17d | Validación QA de T17a-c (cierra #79)                         | @qa         | Pendiente ⏳ | [#82](https://github.com/ALbaz145/ecg-ai/issues/82) |
 
 Orden: T17a → T17b → T17c → T17d. AC globales y fuera de alcance en #79
@@ -333,3 +333,19 @@ T01 (infra) ──► T02 (db) ──► T03 (backend) ──► T04 (frontend)
   **D-8** (magic bytes), **D-9** (`image/jpg` no oficial), **D-10**
   (sin caplog del warning en ruta de imagen), **D-11** (body en memoria
   antes del chequeo de 25 MB). **Issue #81 cerrado.**
+- **2026-12-17**: **T17c-0 + T17c cerradas — UI de imagen completa** —
+  Dependencia detectada antes de arrancar T17c: la respuesta no incluía
+  la traza digitalizada → subtarea habilitadora **#89 (T17c-0, @backend)**,
+  PR #90 (QA APROBADO 7/7: correlación de la traza devuelta r=0,9877 con
+  control negativo r=0,0266; contratos JSON/CSV/GET intactos;
+  `ImageAnalysisResponse` = `AnalysisResponse` + `signal` + `sample_rate_hz`;
+  `GET /ecg/{id}` sin cambios porque la DB solo persiste `signal_metadata`;
+  412 tests backend; D-12 → T17d). Luego **T17c (#83, @frontend)**, PR #91
+  (QA APROBADO: modo "Subir imagen ECG" con preview `alt` y object URLs
+  revocados, validación cliente tipo/≤25 MB/vacío, `analyzeImage()` con
+  `sample_rate_hz` opcional — por defecto se infiere —, traza de
+  `respuesta.signal` en `SignalChart`, errores 413/422 en la región
+  `aria-live`, axe sin violaciones; primer veredicto con D-1 alerta
+  obsoleta al cambiar de modo / D-2 sin-fetch / D-3 `aria-invalid`
+  corregidos en `b410ca4` y re-verificados; **91/91 frontend + 412
+  backend**). **Issues #89 y #83 cerrados.**
