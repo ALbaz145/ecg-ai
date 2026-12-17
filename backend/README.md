@@ -313,10 +313,40 @@ curl -X POST http://localhost:8000/ecg/analyze/image \
   -F "file=@tira.jpg" -F "sample_rate_hz=250"
 ```
 
-Respuesta `200`: **idéntica** a `POST /ecg/analyze` (mismo
-contrato, mismo vocabulario AAMI, `model_version` real si hay
-artefacto y heurístico si no). El registro se persiste con
-`filename` = **nombre del archivo subido**.
+Respuesta `200`: los mismos campos que `POST /ecg/analyze`
+(mismo vocabulario AAMI, `model_version` real si hay artefacto y
+heurístico si no) **más la traza digitalizada** — contrato propio
+del endpoint, `ImageAnalysisResponse` (T17c-0, #89):
+
+```json
+{
+  "id": "3f6b... (UUID del análisis)",
+  "ecg_record_id": "9c1e... (UUID del registro)",
+  "anomalia": "normal",
+  "confianza": 0.812,
+  "zonas_anomalas": [],
+  "model_version": "baseline-sklearn-0.2.0",
+  "signal": [0.012, 0.015, 0.018, "..."],
+  "sample_rate_hz": 250
+}
+```
+
+| Campo extra | Tipo | Descripción |
+| --- | --- | --- |
+| `signal` | `float[]` | Traza digitalizada en **mV**, exactamente la señal que recibió el pipeline (≥ 100 muestras, finita); es lo que el frontend muestra al usuario (AC #6 de #79) |
+| `sample_rate_hz` | `int` | Frecuencia efectiva de esa traza: la **inferida** de la cuadrícula (10 px/mm → 250 Hz) o la **inyectada** en el Form (1–5000 Hz) |
+
+**Decisión de contrato (T17c-0)**: se usa un modelo **propio de
+este endpoint** (`ImageAnalysisResponse(AnalysisResponse)`) en
+lugar de campos opcionales compartidos, para **no alterar** el
+contrato ni el OpenAPI de `POST /ecg/analyze`,
+`POST /ecg/analyze/file` ni `GET /ecg/{id}` (sus tests siguen
+idénticos). En los modos JSON/CSV el cliente ya tiene la señal
+que envió; en modo imagen solo el backend conoce la traza
+recuperada, por eso viaja solo aquí.
+
+El registro se persiste con `filename` = **nombre del archivo
+subido**.
 
 Errores (nunca 500; todos con `detail` en español):
 
@@ -336,7 +366,13 @@ Errores (nunca 500; todos con `detail` en español):
 **id del registro** (`ecg_record_id`; devuelve el análisis
 más reciente de ese registro).
 
-- `200`: mismo cuerpo que `POST /ecg/analyze`.
+- `200`: mismo cuerpo que `POST /ecg/analyze`
+  (`AnalysisResponse`), **sin `signal` ni `sample_rate_hz`**: el
+  MVP no persiste las muestras en la DB (`ecg_records` guarda
+  solo `signal_metadata`, ver `db/models.py`), así que exponer la
+  traza aquí exigiría un cambio de esquema fuera del alcance de
+  #89 — la traza digitalizada viaja en la respuesta de
+  `POST /ecg/analyze/image` (decisión T17c-0).
 - `404`: `{"detail": "Análisis no encontrado."}`.
 
 ## Digitalizador de imagen (T17a, issue #80)

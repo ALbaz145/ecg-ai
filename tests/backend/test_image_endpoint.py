@@ -5,11 +5,19 @@ Todas las imágenes son **sintéticas**: se renderizan con
 10 mm/mV) en ``tmp_path``. Sin red, sin ``data/`` y sin datos de
 pacientes (AC de #79).
 
-Cobertura frente a los AC de #81:
+Cobertura frente a los AC de #81 y #89 (T17c-0):
 
-- camino feliz: imagen válida → 200, contrato ``AnalysisResponse``
-  idéntico al de JSON/CSV, persistente y consultable vía
-  ``GET /ecg/{id}``, con ``filename`` = nombre subido;
+- camino feliz: imagen válida → 200, contrato
+  ``ImageAnalysisResponse`` (= ``AnalysisResponse`` + ``signal``
+  y ``sample_rate_hz``, T17c-0), persistente y consultable vía
+  ``GET /ecg/{id}`` (que sigue **sin** traza: el MVP no persiste
+  muestras), con ``filename`` = nombre subido;
+- **traza digitalizada + fs** (AC #89-1): longitud ≥ 100, valores
+  finitos en rango mV coherente, fs = el inferido de la cuadrícula
+  o el inyectado en el Form, y correlación ≥ 0,90 con la señal
+  original;
+- contratos JSON/CSV intactos (AC #89-2, tests existentes sin
+  cambios + aserción OpenAPI);
 - ``model_version`` coherente: heurístico sin artefacto (aislamiento
   de ``conftest``) y **real** con artefacto entrenado;
 - ``sample_rate_hz``: por defecto se **infiere de la cuadrícula**
@@ -23,13 +31,14 @@ Cobertura frente a los AC de #81:
 from __future__ import annotations
 
 import io
+import math
 import uuid
 from pathlib import Path
 
 import numpy as np
 import pytest
 from app.baseline import save_model, train_from_dataset
-from app.ecg_image import digitize_image
+from app.ecg_image import digitize_image, fidelity_correlation
 from app.mitbih_dataset import EcgDataset
 from app.model import MODEL_VERSION as HEURISTIC_VERSION
 from app.model_loader import MODEL_PATH_ENV
@@ -48,6 +57,10 @@ CONTRACT_KEYS = {
     "zonas_anomalas",
     "model_version",
 }
+
+#: Contrato de ``POST /ecg/analyze/image`` (T17c-0, #89): el de
+#: JSON/CSV **más** la traza digitalizada y su frecuencia.
+IMAGE_CONTRACT_KEYS = CONTRACT_KEYS | {"signal", "sample_rate_hz"}
 
 #: Tamaño máximo de imagen aceptado (debe coincidir con el router).
 MAX_IMAGE_BYTES = 25_000_000
@@ -141,13 +154,13 @@ def _post_image(
 
 
 def test_imagen_png_valida_200(client, tmp_path: Path) -> None:
-    """AC #81-1: imagen sintética válida → 200 con contrato completo."""
+    """AC #81-1/#89-1: imagen sintética válida → 200 con contrato de imagen."""
     data = _png_bytes(tmp_path, _senal())
     response = _post_image(client, data)
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body.keys()) == CONTRACT_KEYS
+    assert set(body.keys()) == IMAGE_CONTRACT_KEYS
     assert body["anomalia"] == "normal"
     assert 0.0 <= body["confianza"] <= 1.0
     # Sin artefacto (aislamiento de conftest) → heurístico intacto.
@@ -159,7 +172,13 @@ def test_imagen_png_valida_200(client, tmp_path: Path) -> None:
 def test_imagen_valida_persistente_y_consultable(
     client, fake_repository, tmp_path: Path
 ) -> None:
-    """AC #81-1: el resultado queda guardado y se lee con GET /ecg/{id}."""
+    """AC #81-1: el resultado queda guardado y se lee con GET /ecg/{id}.
+
+    El GET devuelve el **subconjunto compartido** (sin ``signal``/
+    ``sample_rate_hz``): el MVP no persiste las muestras en la DB,
+    así que no puede exponer la traza (decisión T17c-0, #89; ver el
+    docstring de ``get_ecg``).
+    """
     data = _png_bytes(tmp_path, _senal(), name="tira_ecg.png")
     response = _post_image(client, data, filename="tira_ecg.png")
     assert response.status_code == 200
@@ -167,11 +186,57 @@ def test_imagen_valida_persistente_y_consultable(
 
     obtenido = client.get(f"/ecg/{body['id']}")
     assert obtenido.status_code == 200
-    assert obtenido.json() == body
+    assert set(obtenido.json().keys()) == CONTRACT_KEYS
+    assert obtenido.json() == {clave: body[clave] for clave in CONTRACT_KEYS}
 
     # El registro usa el nombre del archivo subido (AC #81).
     registro = fake_repository.records[uuid.UUID(body["ecg_record_id"])]
     assert registro["filename"] == "tira_ecg.png"
+
+
+def test_respuesta_incluye_traza_digitalizada_y_fs(
+    client, tmp_path: Path
+) -> None:
+    """AC #89-1: la respuesta de imagen trae la traza + ``sample_rate_hz``.
+
+    La traza es **la que analizó el pipeline**: longitud ≥ 100,
+    valores finitos en rango mV coherente con papel calibrado a
+    10 mm/mV, correlación ≥ 0,90 con la señal original (umbral de
+    fidelidad de T17a) y ``sample_rate_hz`` = el inferido de la
+    cuadrícula (10 px/mm → 250 Hz).
+    """
+    original = _senal(fs=250, duration_s=5.0)
+    data = _png_bytes(tmp_path, original, fs=250, px_per_mm=10)
+    response = _post_image(client, data)
+
+    assert response.status_code == 200
+    body = response.json()
+    traza = body["signal"]
+
+    assert len(traza) >= MIN_SIGNAL_SAMPLES
+    assert all(math.isfinite(v) for v in traza)
+    # Rango mV coherente: sin picos de digitalización descabellados.
+    assert max(abs(v) for v in traza) <= 10.0
+    # fs = el inferido de la cuadrícula.
+    assert body["sample_rate_hz"] == 250
+    # Es realmente la traza de la imagen (no un relleno inventado).
+    assert fidelity_correlation(original, traza) >= 0.90
+
+
+def test_traza_devuelve_el_sample_rate_inyectado(
+    client, tmp_path: Path
+) -> None:
+    """AC #89-1: con ``sample_rate_hz`` en el Form, la traza va a ese fs."""
+    original = _senal(fs=250, duration_s=4.0)
+    data = _png_bytes(tmp_path, original, fs=250, px_per_mm=10)
+    response = _post_image(client, data, sample_rate_hz="125")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sample_rate_hz"] == 125
+    # Resampleada: ~4 s a 125 Hz ≈ 500 muestras (margen generoso).
+    assert 400 <= len(body["signal"]) <= 600
+    assert all(math.isfinite(v) for v in body["signal"])
 
 
 def test_fs_inferido_de_la_cuadricula_por_defecto(client, fake_repository, tmp_path: Path) -> None:
@@ -418,3 +483,41 @@ def test_openapi_documenta_el_contrato(client) -> None:
     descripcion = operacion["description"]
     for texto in ("image/png", "image/webp", "25 MB", "413", "422", "MIN_SIGNAL_SAMPLES"):
         assert texto in descripcion
+
+
+def _esquema_de_respuesta(schema: dict, path: str, metodo: str) -> dict:
+    """Devuelve el esquema JSON del 200 de ``path[metodo]`` (resuelve ``$ref``)."""
+    operacion = schema["paths"][path][metodo]
+    referencia = operacion["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]["$ref"]
+    return schema["components"]["schemas"][referencia.rsplit("/", 1)[-1]]
+
+
+def test_openapi_respuesta_imagen_con_traza_y_json_csv_intactos(client) -> None:
+    """AC #89-4: OpenAPI refleja el contrato propio de la imagen.
+
+    La imagen responde ``ImageAnalysisResponse`` (``AnalysisResponse``
+    + ``signal`` + ``sample_rate_hz``); ``/ecg/analyze``,
+    ``/ecg/analyze/file`` y ``GET /ecg/{id}`` siguen con
+    ``AnalysisResponse`` **sin** traza (AC #89-2).
+    """
+    schema = client.get("/openapi.json").json()
+
+    imagen = _esquema_de_respuesta(schema, "/ecg/analyze/image", "post")
+    assert imagen["title"] == "ImageAnalysisResponse"
+    assert set(imagen["properties"]) == IMAGE_CONTRACT_KEYS
+    assert set(imagen["required"]) == IMAGE_CONTRACT_KEYS
+    # La traza documenta su mínimo y su rango de frecuencias.
+    assert imagen["properties"]["signal"]["minItems"] == MIN_SIGNAL_SAMPLES
+    frecuencia = imagen["properties"]["sample_rate_hz"]
+    assert frecuencia["minimum"] == 1 and frecuencia["maximum"] == 5000
+
+    for path, metodo in (
+        ("/ecg/analyze", "post"),
+        ("/ecg/analyze/file", "post"),
+        ("/ecg/{record_id}", "get"),
+    ):
+        json_csv = _esquema_de_respuesta(schema, path, metodo)
+        assert json_csv["title"] == "AnalysisResponse"
+        assert set(json_csv["properties"]) == CONTRACT_KEYS
