@@ -149,9 +149,35 @@ describe('EcgForm — modo imagen', () => {
 
     await screen.findByRole('alert');
     const input = screen.getByLabelText('Imagen de ECG');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAttribute('aria-describedby', 'archivo-hint archivo-error');
     expect(document.getElementById('archivo-error')).toHaveTextContent(
       'Formato de imagen no permitido',
     );
+  });
+
+  it('cambiar de modo limpia los errores del modo anterior (D-1)', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    render(<EcgForm onAnalizar={onAnalizar} />);
+
+    // Modo texto con la frecuencia vacía → error de ese campo
+    await user.clear(screen.getByLabelText('Frecuencia de muestreo (Hz)'));
+    await user.click(screen.getByRole('button', { name: 'Analizar' }));
+    const resumen = await screen.findByRole('alert');
+    expect(resumen).toHaveTextContent('Introduce la frecuencia de muestreo');
+
+    // Al pasar a modo imagen ese campo ya no existe: el alert debe
+    // desaparecer en vez de seguir anunciando un error imposible de corregir
+    await user.click(screen.getByRole('radio', { name: 'Subir imagen ECG' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Introduce la frecuencia de muestreo'),
+    ).not.toBeInTheDocument();
+
+    // Y el formulario de imagen arranca sin errores residuales
+    await user.click(screen.getByRole('button', { name: 'Analizar' }));
+    const nuevoResumen = await screen.findByRole('alert');
+    expect(nuevoResumen).toHaveTextContent('Selecciona una imagen de ECG');
+    expect(nuevoResumen).not.toHaveTextContent('frecuencia de muestreo');
   });
 });

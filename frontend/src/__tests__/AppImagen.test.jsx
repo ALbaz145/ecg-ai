@@ -129,4 +129,33 @@ describe('App — flujo de imagen (T17c)', () => {
     expect(resumen).toHaveTextContent('Formato de imagen no permitido');
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('rechazo en cliente (>25 MB): no se llama a fetch', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    render(<App />);
+
+    const grande = imagenSintetica('grande.png');
+    Object.defineProperty(grande, 'size', { value: 25_000_001 });
+    await subirImagen(user, grande);
+    await user.click(screen.getByRole('button', { name: 'Analizar' }));
+
+    const resumen = await screen.findByRole('alert');
+    expect(resumen).toHaveTextContent('25 MB');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rechazo en cliente (archivo vacío): no se llama a fetch', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    render(<App />);
+
+    await subirImagen(
+      user,
+      new File([], 'vacio.png', { type: 'image/png' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Analizar' }));
+
+    const resumen = await screen.findByRole('alert');
+    expect(resumen).toHaveTextContent('vacío');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

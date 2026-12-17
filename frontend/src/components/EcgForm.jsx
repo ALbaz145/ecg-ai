@@ -97,7 +97,10 @@ export default function EcgForm({ onAnalizar, cargando = false }) {
   /**
    * Cambia el método de carga. Al salir de un modo con archivo se
    * limpian los campos de archivo (y la vista previa) para que no se
-   * arrastre un CSV al modo imagen ni viceversa.
+   * arrastre un CSV al modo imagen ni viceversa. También se limpian
+   * TODOS los errores y el mensaje general: los campos del modo
+   * anterior (p. ej. la frecuencia en texto) ya no existen en el nuevo
+   * modo y su alerta seguiría anunciando un error imposible de corregir.
    */
   function cambiarModo(modo) {
     setCampos((c) => ({
@@ -108,7 +111,8 @@ export default function EcgForm({ onAnalizar, cargando = false }) {
       archivoTexto: '',
     }));
     setImagenUrl('');
-    setErrores((e) => ({ ...e, archivo: undefined }));
+    setErrores({});
+    setErrorGeneral('');
   }
 
   async function onArchivoCambio(ev) {
@@ -373,6 +377,7 @@ export default function EcgForm({ onAnalizar, cargando = false }) {
             name="archivo"
             accept=".csv,text/csv"
             onChange={onArchivoCambio}
+            aria-invalid={errores.archivo ? 'true' : 'false'}
             aria-describedby={`${ids.archivoHint}${errores.archivo ? ` ${ids.archivoError}` : ''}`}
           />
           {campos.archivoNombre && (
@@ -398,6 +403,7 @@ export default function EcgForm({ onAnalizar, cargando = false }) {
             name="imagen"
             accept="image/png,image/jpeg,image/webp"
             onChange={onImagenCambio}
+            aria-invalid={errores.archivo ? 'true' : 'false'}
             aria-describedby={`${ids.archivoHint}${errores.archivo ? ` ${ids.archivoError}` : ''}`}
           />
           {campos.archivoNombre && (
